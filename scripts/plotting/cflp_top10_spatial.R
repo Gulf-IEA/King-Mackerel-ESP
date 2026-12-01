@@ -8,6 +8,7 @@ library(sf)
 library(terra)
 library(viridisLite)
 library(ggplot2)
+library(scales)
 
 setwd("C:/Users/brendan.turley/Documents/data/shapefiles/GSHHS_shp/i")
 world <- vect('GSHHS_i_L1.shp') |> 
@@ -34,6 +35,8 @@ cflp <- subset(cflp, LAND_YEAR>yr & CATCH_TYPE == 'CATCH') |>
   subset(REGION == 'GOM' & is.element(ST_ABRV, gom_st))  |>
   subset(FLAG_MULTIGEAR==0 & FLAG_MULTIAREA==0 & !is.na(AREA_FISHED))
 gc()
+### remove gillnet
+cflp <- subset(cflp, GEAR!='GN')
 
 
 # find top 10 areas by total landings per year
@@ -158,7 +161,7 @@ ggplot(data = area_top10) +
   theme_bw() +
   theme(legend.position = "inside", legend.position.inside = c(0.65, .15),
         legend.key.size = unit(0.5, "cm"), legend.title = element_text(size = 10))
-ggsave('top10_landings.png', width = 7, height = 5, units = 'in',
+ggsave('top10_landings_woGN.png', width = 7, height = 5, units = 'in',
        path = "~/R_projects/King-Mackerel-ESP/figures/plots")
 
 ggplot(data = trips_top10) +
@@ -171,7 +174,7 @@ ggplot(data = trips_top10) +
   theme_bw() +
   theme(legend.position = "inside", legend.position.inside = c(0.65, .15),
         legend.key.size = unit(0.5, "cm"), legend.title = element_text(size = 10))
-ggsave('top10_trips.png', width = 7, height = 5, units = 'in',
+ggsave('top10_trips_woGN.png', width = 7, height = 5, units = 'in',
        path = "~/R_projects/King-Mackerel-ESP/figures/plots")
 
 

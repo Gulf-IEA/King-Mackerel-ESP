@@ -7,6 +7,9 @@ library(scatterpie)
 library(ggplot2)
 library(terra)
 library(lubridate)
+library(cmocean)
+
+here('~/R_projects/King-Mackerel-ESP/')
 
 setwd("C:/Users/brendan.turley/Documents/data/shapefiles/cflp_statgrid")
 sz_shp <- vect('CFLP_StatGrid_2013_v20140210.shp') |>
@@ -42,12 +45,16 @@ hyp <- hyp[, c('Year','NOAA Figure')] |>
 
 png(here(paste0("figures/plots/hypoxia_plot.png")),
     width = 7, height = 4, units = 'in', res = 300)
-b2 <- barplot(hyp$hypoxia_extent_mi2, 
-              col = 'orangered3', las = 2,
-              xlab = '', ylab = 'Hypoxia Extent (square miles)')
+b2 <- barplot(hyp$hypoxia_extent_mi2/1e3, 
+              col = 2, las = 2,
+              xlab = '', ylab = 'Hypoxia Extent (x1,000 square miles)')
 axis(1, b2[seq(1,length(b2),5)], seq(1985, 2025, 5))
+abline(h = mean(hyp$hypoxia_extent_mi2/1e3,na.rm=T), lty = 5, lwd = 2)
+box()
 dev.off()
 
+plot(hyp$year, hyp$hypoxia_extent_mi2, typ = 's', pch = 16,
+     xlab = 'Year', ylab = 'Hypoxia Extent (square miles)')
 
 ### cflp
 
@@ -70,6 +77,21 @@ gc()
 
 ### add fishing year
 cflp$fish_yr <- ifelse(cflp$LAND_MONTH < 7, cflp$LAND_YEAR - 1, cflp$LAND_YEAR)
+
+
+### total landings and by state
+tot_lbs <- aggregate(TOTAL_WHOLE_POUNDS ~ fish_yr,
+                     data = subset(cflp, COMMON_NAME=='MACKERELS, KING AND CERO' &
+                                     fish_yr>1998),
+                     sum, na.rm = T)
+
+tot_lbs_st <- aggregate(TOTAL_WHOLE_POUNDS ~ fish_yr + ST_ABRV,
+                      data = subset(cflp, COMMON_NAME=='MACKERELS, KING AND CERO' &
+                                      fish_yr>1998),
+                      sum, na.rm = T)
+
+plot(tot_lbs$fish_yr, tot_lbs$TOTAL_WHOLE_POUNDS, typ = 'o', pch = 16,
+     xlab = 'Year', ylab = 'Total Landings (lbs)')
 
 
 ### pull out handlines only
@@ -157,7 +179,8 @@ cflp_hl_0 <- subset(cflp_hl, COMMON_NAME=='MACKERELS, KING AND CERO' &
 cflp_hl_0 <- subset(cflp_hl_0, NUMGEAR<=7) |>
   subset(EFFORT<=20) |>
   subset(days_away_corrected<=10) |>
-  subset(tot_kg<=1415)
+  subset(tot_kg<=1415) |>
+  subset(fish_yr>1998)
 
 
 cflp_hl_1 <- cflp_hl_0
@@ -168,7 +191,8 @@ gc()
 #### vessels overtime ####----------------------------------------------
 
 ves_yr <- aggregate(VESSEL_ID ~ fish_yr, 
-                    data = subset(cflp, COMMON_NAME=='MACKERELS, KING AND CERO'),
+                    data = subset(cflp, COMMON_NAME=='MACKERELS, KING AND CERO' &
+                                    fish_yr>1998),
                     function(x) length(unique(x)))
 ves_yr_10 <- aggregate(VESSEL_ID ~ fish_yr, 
                        data = subset(cflp_hl, VESSEL_ID %in% vessel_select$VESSEL_ID[which(vessel_select$kmk_pro>=.1 & vessel_select$kmk_pro<.25)]),
@@ -411,6 +435,60 @@ grid()
 dev.off()
 
 
+### number of trips per season overime
+
+trip_Season <- aggregate(SCHEDULE_NUMBER  ~ LAND_YEAR + LAND_MONTH + VESSEL_ID,
+                     data = subset(cflp_hl_1, 
+                                   COMMON_NAME=='MACKERELS, KING AND CERO' &
+                                     REGION=='GOM'),
+                     function(x) length(unique(x))) |>
+  group_by(LAND_YEAR, LAND_MONTH) |>
+  summarize(SCHEDULE_NUMBER = mean(SCHEDULE_NUMBER, na.rm = T))
+
+par(mfrow=c(3,4))
+for(i in 1:12){
+  tmp <- subset(trip_Season, LAND_MONTH==i) |>
+    merge(data.frame(LAND_YEAR = 1999:2024, LAND_MONTH = i), 
+          by = c('LAND_YEAR', 'LAND_MONTH'), all.y = T)
+  plot(tmp$LAND_YEAR, tmp$SCHEDULE_NUMBER ,
+       typ = 'o', pch = 16,
+       xlab = 'year', ylab = paste0('Number of Trips in month ', i))
+  grid()
+}
+
+trip_Season <- aggregate(SCHEDULE_NUMBER  ~ LAND_YEAR + LAND_MONTH,
+                         data = subset(cflp_hl_1, 
+                                       COMMON_NAME=='MACKERELS, KING AND CERO' &
+                                         REGION=='GOM'),
+                         function(x) length(unique(x)))
+par(mfrow=c(3,4))
+for(i in 1:12){
+  tmp <- subset(trip_Season, LAND_MONTH==i) |>
+    merge(data.frame(LAND_YEAR = 1999:2024, LAND_MONTH = i), 
+          by = c('LAND_YEAR', 'LAND_MONTH'), all.y = T)
+  plot(tmp$LAND_YEAR, tmp$SCHEDULE_NUMBER ,
+       typ = 'o', pch = 16,
+       xlab = 'year', ylab = paste0('Number of Trips in month ', i))
+  grid()
+}
+
+
+landings_Season <- aggregate(tot_kg ~ fish_yr + LAND_MONTH,
+                         data = subset(cflp_hl_1, 
+                                       COMMON_NAME=='MACKERELS, KING AND CERO' &
+                                         REGION=='GOM'),
+                         sum, na.rm = T)
+par(mfrow=c(3,4))
+for(i in 1:12){
+  tmp <- subset(landings_Season, LAND_MONTH==i) |>
+    merge(data.frame(fish_yr = 1999:2024, LAND_MONTH = i), 
+          by = c('fish_yr', 'LAND_MONTH'), all.y = T)
+  plot(tmp$fish_yr, tmp$tot_kg,
+       typ = 'o', pch = 16,
+       xlab = 'year', ylab = paste0('Landings in month ', i))
+  grid()
+}
+
 
 #### hovmoller plots month x year proportion of total catch per month per year ####----------------------------------
 
@@ -430,8 +508,8 @@ gulf_la_cpue <- subset(cpue_hov1, ST_ABRV=='LA' & REGION=='GOM') |>
   merge(yr_mth, by = c('LAND_YEAR', 'LAND_MONTH'), all = T) |>
   arrange(LAND_YEAR, LAND_MONTH)
 
-image(matrix(gulf_fl_cpue$cpue, 25, 12, byrow = T))
-image(matrix(gulf_la_cpue$cpue, 25, 12, byrow = T))
+image(matrix(gulf_fl_cpue$cpue, 24, 13, byrow = F))
+image(matrix(gulf_la_cpue$cpue, 25, 13, byrow = F))
 
 
 landings_hov1 <- subset(cflp_hl_1, COMMON_NAME=='MACKERELS, KING AND CERO') |>
